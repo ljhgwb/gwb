@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>注册 - 健康管理平台</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="/js/common.js"></script>
+</head>
+<body class="auth-page">
+    <div class="glass-card auth-card">
+        <h1>🏥 创建账号</h1>
+        <p class="subtitle">开始你的健康之旅</p>
+        <form id="registerForm">
+            <div class="form-group">
+                <label>用户名</label>
+                <input type="text" name="username" placeholder="3-20个字符" required minlength="3" maxlength="20">
+            </div>
+            <div class="form-group">
+                <label>昵称</label>
+                <input type="text" name="nickname" placeholder="给自己取个名字">
+            </div>
+            <div class="form-group">
+                <label>密码</label>
+                <input type="password" name="password" placeholder="6-30个字符" required minlength="6">
+            </div>
+            <button type="submit" class="btn btn-primary">注 册</button>
+        </form>
+        <p class="auth-link">已有账号？<a href="/login">立即登录</a></p>
+    </div>
+
+    <script>
+        document.getElementById('registerForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const formData = new FormData(e.target);
+            const body = {
+                username: formData.get('username'),
+                nickname: formData.get('nickname') || formData.get('username'),
+                password: formData.get('password')
+            };
+            const data = await apiPost('/api/user/register', body);
+            if (data && data.code === 200) {
+                showToast('注册成功，正在跳转...', 'success');
+                setTimeout(() => { window.location.href = '/login'; }, 1000);
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>健康周报 - 健康管理平台</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="/js/common.js"></script>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <a href="/" class="nav-brand">
+                <span class="brand-icon">&#127807;</span> 健康打卡
+            </a>
+            <div class="nav-links">
+                <a href="/">&#127968; 首页</a>
+                <a href="/checkin">&#9989; 打卡</a>
+                <a href="/weight">&#9878; 体重</a>
+                <a href="/routine">&#127769; 作息</a>
+                <a href="/goals">&#127919; 目标</a>
+                <a href="/achievements">&#127942; 成就</a>
+                <a href="/report" class="active nav-badge">&#128200; 周报</a>
+                <a href="/profile">&#128100; 我的</a>
+                <a href="/admin" id="adminLink" style="display:none;">&#9881; 管理</a>
+                <span class="nav-user" id="navUsername">&#128100; 用户</span>
+                <a href="#" onclick="logout();return false;" style="color:#c62828;">&#128682; 退出</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="page-header">
+            <div class="page-header-left">
+                <h1>&#128200; 健康周报</h1>
+                <p id="weekRange">加载中...</p>
+            </div>
+            <div>
+                <a href="javascript:void(0)" onclick="exportCSV('checkins')" class="btn btn-outline btn-sm" style="margin-right:8px;">&#128190; 导出数据</a>
+                <span class="badge badge-teal" style="font-size:0.9rem;padding:8px 18px;" id="scoreBadge">&#11088; 评分 --</span>
+            </div>
+        </div>
+
+        <div class="card" style="margin-bottom:24px;" id="weeklyCalendar">
+            <div class="card-title"><span class="icon">&#128197;</span> 每日健康打卡日历</div>
+            <div class="week-grid" style="margin-top:14px;" id="weekGrid">
+                <p style="grid-column:1/-1;text-align:center;color:var(--text-muted);">加载中...</p>
+            </div>
+        </div>
+
+        <div class="stats-grid-4" id="statsGrid" style="margin-bottom:24px;display:none;">
+            <div class="stat-card animate-fade-in-up stagger-1">
+                <div class="stat-icon green">&#128197;</div>
+                <div class="stat-info">
+                    <div class="stat-value" id="statDays">0<span class="unit">/7天</span></div>
+                    <div class="stat-label">本周打卡天数</div>
+                </div>
+            </div>
+            <div class="stat-card animate-fade-in-up stagger-2">
+                <div class="stat-icon coral">&#127947;</div>
+                <div class="stat-info">
+                    <div class="stat-value" id="statExercise">0<span class="unit">min</span></div>
+                    <div class="stat-label">日均运动时长</div>
+                </div>
+            </div>
+            <div class="stat-card animate-fade-in-up stagger-3">
+                <div class="stat-icon blue">&#128167;</div>
+                <div class="stat-info">
+                    <div class="stat-value" id="statWater">0<span class="unit">杯</span></div>
+                    <div class="stat-label">日均饮水量</div>
+                </div>
+            </div>
+            <div class="stat-card animate-fade-in-up stagger-4">
+                <div class="stat-icon teal">&#128694;</div>
+                <div class="stat-info">
+                    <div class="stat-value" id="statSteps">0<span class="unit">步</span></div>
+                    <div class="stat-label">本周总步数</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="chart-row" id="chartRow" style="display:none;">
+            <div class="chart-container">
+                <div class="card-title" style="margin-bottom:14px;">&#127947; 运动 & 饮水趋势</div>
+                <canvas id="weekExWaterChart" height="240"></canvas>
+            </div>
+            <div class="chart-container">
+                <div class="card-title" style="margin-bottom:14px;">&#128694; 步数分布</div>
+                <canvas id="weekStepsChart" height="240"></canvas>
+            </div>
+        </div>
+
+        <div class="card" style="margin-bottom:24px;display:none;" id="goalCard">
+            <div class="card-title"><span class="icon">&#127919;</span> 本周目标达成情况</div>
+            <div style="display:flex;flex-direction:column;gap:16px;margin-top:14px;" id="goalProgress">
+            </div>
+        </div>
+
+        <div class="chart-container" style="display:none;" id="sleepChartContainer">
+            <div class="card-title" style="margin-bottom:14px;">&#127769; 本周睡眠质量分布</div>
+            <canvas id="sleepQualityChart" height="220"></canvas>
+        </div>
+
+        <div class="tip-card" style="margin-top:20px;" id="tipCard">
+            <div class="tip-icon">&#128161;</div>
+            <div class="tip-text" id="tipText">加载中...</div>
+        </div>
+    </div>
+
+    <script>
+        var weekChart1 = null;
+        var weekChart2 = null;
+        var sleepChart = null;
+        var currentUser = null;
+
+        (function() {
+            initPage();
+        })();
+
+        async function initPage() {
+            currentUser = await checkLogin();
+            if (!currentUser) {
+                window.location.href = '/login';
+                return;
+            }
+            
+            // 更新用户名显示
+            document.getElementById('navUsername').textContent = '👤 ' + (currentUser.nickname || currentUser.username);
+            
+            // 如果是管理员，显示管理链接
+            if (currentUser.role === 'ADMIN') {
+                document.getElementById('adminLink').style.display = '';
+            }
+            
+            loadReport();
+        }
+
+        async function exportCSV(type) {
+            var resp = await fetch('/api/export/' + type, { credentials: 'same-origin' });
+            if (resp.ok) {
+                var blob = await resp.blob();
+                var url = URL.createObjectURL(blob);
+                var a = document.createElement('a');
+                a.href = url; a.download = type + '.csv'; a.click();
+                URL.revokeObjectURL(url);
+                showToast('导出成功', 'success');
+            } else {
+                showToast('导出失败', 'error');
+            }
+        }
+
+        async function loadReport() {
+            var data = await apiGet('/api/report/weekly');
+            if (!data || !data.data) {
+                document.getElementById('tipText').innerHTML = '暂无周报数据，请先完成打卡。';
+                return;
+            }
+            var r = data.data;
+
+            // 周范围
+            document.getElementById('weekRange').textContent = r.weekStart + ' ~ ' + r.weekEnd + ' · 本周健康数据分析';
+            document.getElementById('scoreBadge').innerHTML = '&#11088; 评分 ' + (r.healthScore ? Math.round(r.healthScore.totalScore) : '--');
+
+            // 每日日历
+            renderCalendar(r.dailyRecords || [], r.weekStart);
+
+            // 统计卡片
+            document.getElementById('statDays').innerHTML = r.checkinDays + '<span class="unit">/7天</span>';
+            document.getElementById('statExercise').innerHTML = (r.avgExercise ? r.avgExercise.toFixed(0) : '0') + '<span class="unit">min</span>';
+            document.getElementById('statWater').innerHTML = (r.avgWater ? r.avgWater.toFixed(1) : '0') + '<span class="unit">杯</span>';
+
+            var totalSteps = 0;
+            if (r.stepsTrend) {
+                Object.values(r.stepsTrend).forEach(function(s) { totalSteps += s; });
+            }
+            document.getElementById('statSteps').innerHTML = totalSteps + '<span class="unit">步</span>';
+
+            // 图表
+            renderCharts(r);
+
+            // 目标达成
+            loadGoalProgress(r);
+
+            // 睡眠质量
+            renderSleepQuality(r.dailyRecords || []);
+
+            // 健康建议
+            renderTip(r);
+        }
+
+        function renderCalendar(daily, weekStart) {
+            var grid = document.getElementById('weekGrid');
+            var today = new Date().toISOString().slice(0, 10);
+            var moodEmojis = { happy: '&#128513;', excited: '&#128525;', tired: '&#128564;', sad: '&#128546;', angry: '&#128544;', normal: '&#128528;' };
+
+            grid.innerHTML = daily.map(function(d) {
+                var isToday = d.date === today ? ' today' : '';
+                var moodEmoji = d.checked && d.mood ? (moodEmojis[d.mood] || '&#128528;') : '&#128564;';
+                return '<div class="week-day' + (d.checked ? ' checked' : ' missed') + isToday + '">' +
+                    '<div class="day-name">' + d.weekday + '</div>' +
+                    '<div class="day-date">' + d.date.slice(5) + '</div>' +
+                    '<div class="day-icon">' + moodEmoji + '</div>' +
+                    '<div class="day-check" style="color:' + (d.checked ? '#2e7d52' : '#bdbdbd') + ';">' +
+                        (d.checked ? '&#9989; 已打卡' : '未打卡') +
+                    '</div>' +
+                    (d.checked ? '<div style="font-size:0.65rem;color:var(--text-muted);margin-top:2px;">运动' + d.exercise + 'min · ' + d.water + '杯</div>' : '') +
+                    '</div>';
+            }).join('');
+        }
+
+        function renderCharts(r) {
+            var daily = r.dailyRecords || [];
+            var weekdays = daily.map(function(d) { return d.weekday; });
+
+            var hasData = daily.some(function(d) { return d.checked; });
+            if (!hasData) return;
+
+            document.getElementById('chartRow').style.display = '';
+
+            var ctx1 = document.getElementById('weekExWaterChart');
+            if (ctx1 && weekChart1) weekChart1.destroy();
+            if (ctx1) {
+                weekChart1 = new Chart(ctx1, {
+                    type: 'bar',
+                    data: {
+                        labels: weekdays,
+                        datasets: [
+                            {
+                                label: '运动(分钟)',
+                                data: daily.map(function(d) { return d.exercise; }),
+                                backgroundColor: 'rgba(244,81,30,0.6)',
+                                borderColor: '#f4511e',
+                                borderWidth: 1,
+                                borderRadius: 6,
+                                order: 2
+                            },
+                            {
+                                label: '饮水(杯)',
+                                data: daily.map(function(d) { return d.water; }),
+                                type: 'line',
+                                borderColor: '#1e88e5',
+                                backgroundColor: 'rgba(30,136,229,0.08)',
+                                fill: true,
+                                tension: 0.4,
+                                pointRadius: 4,
+                                pointBackgroundColor: '#1e88e5',
+                                pointBorderColor: '#fff',
+                                pointBorderWidth: 2,
+                                borderWidth: 2.5,
+                                order: 1
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        interaction: { intersect: false, mode: 'index' },
+                        plugins: {
+                            legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, padding: 16 } }
+                        },
+                        scales: {
+                            y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.04)' } },
+                            x: { grid: { display: false } }
+                        }
+                    }
+                });
+            }
+
+            var ctx2 = document.getElementById('weekStepsChart');
+            if (ctx2 && weekChart2) weekChart2.destroy();
+            if (ctx2) {
+                var stepsData = daily.map(function(d) { return d.steps; });
+                var bgColors = stepsData.map(function(s) {
+                    if (s >= 10000) return 'rgba(46,125,82,0.7)';
+                    if (s >= 8000) return 'rgba(76,175,124,0.7)';
+                    if (s >= 5000) return 'rgba(129,199,132,0.7)';
+                    return 'rgba(200,230,201,0.7)';
+                });
+                weekChart2 = new Chart(ctx2, {
+                    type: 'bar',
+                    data: {
+                        labels: weekdays,
+                        datasets: [{
+                            label: '步数',
+                            data: stepsData,
+                            backgroundColor: bgColors,
+                            borderRadius: 8,
+                            borderSkipped: false
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: { callbacks: { label: function(ctx) { return ctx.parsed.y.toLocaleString() + ' 步'; } } }
+                        },
+                        scales: {
+                            y: { beginAtZero: true, grid: { color: 'rgba(0,0,0,0.04)' } },
+                            x: { grid: { display: false } }
+                        }
+                    }
+                });
+            }
+        }
+
+        function renderSleepQuality(daily) {
+            var hasSleep = daily.some(function(d) { return d.sleepQuality; });
+            if (!hasSleep) return;
+            document.getElementById('sleepChartContainer').style.display = '';
+
+            var qualityCount = { excellent: 0, good: 0, normal: 0, poor: 0, veryPoor: 0, missing: 0 };
+            daily.forEach(function(d) {
+                if (d.sleepQuality === 'excellent') qualityCount.excellent++;
+                else if (d.sleepQuality === 'good') qualityCount.good++;
+                else if (d.sleepQuality === 'normal') qualityCount.normal++;
+                else if (d.sleepQuality === 'poor') qualityCount.poor++;
+                else if (d.sleepQuality === 'veryPoor') qualityCount.veryPoor++;
+                else qualityCount.missing++;
+            });
+
+            var ctx3 = document.getElementById('sleepQualityChart');
+            if (ctx3 && sleepChart) sleepChart.destroy();
+            if (ctx3) {
+                sleepChart = new Chart(ctx3, {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['很好', '良好', '一般', '较差', '很差', '无记录'],
+                        datasets: [{
+                            data: [qualityCount.excellent, qualityCount.good, qualityCount.normal, qualityCount.poor, qualityCount.veryPoor, qualityCount.missing],
+                            backgroundColor: ['#2e7d52', '#43a047', '#f9a825', '#e53935', '#c62828', '#e0e0e0'],
+                            borderWidth: 2,
+                            borderColor: '#fff',
+                            hoverBorderWidth: 3
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        plugins: {
+                            legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, padding: 14 } }
+                        },
+                        cutout: '60%'
+                    }
+                });
+            }
+        }
+
+        async function loadGoalProgress(r) {
+            var goalData = await apiGet('/api/goal');
+            if (!goalData || !goalData.data || goalData.data.length === 0) return;
+
+            var goals = goalData.data;
+            var goalMap = {};
+            goals.forEach(function(g) { goalMap[g.goalType] = g.goalValue; });
+
+            var container = document.getElementById('goalProgress');
+            var html = '';
+
+            if (goalMap.exercise && goalMap.exercise > 0) {
+                var avgEx = r.avgExercise ? parseFloat(r.avgExercise) : 0;
+                var exPct = Math.min(avgEx / goalMap.exercise * 100, 100);
+                html += '<div>' +
+                    '<div class="progress-label"><span>&#127947; 运动目标（' + goalMap.exercise + '分钟/天）</span><span class="current">' + avgEx.toFixed(0) + '/' + goalMap.exercise + ' min</span></div>' +
+                    '<div class="progress-bar"><div class="progress-fill exercise" style="width:' + exPct + '%;"></div></div>' +
+                    '</div>';
+            }
+            if (goalMap.water && goalMap.water > 0) {
+                var avgW = r.avgWater ? parseFloat(r.avgWater) : 0;
+                var wPct = Math.min(avgW / goalMap.water * 100, 100);
+                html += '<div>' +
+                    '<div class="progress-label"><span>&#128167; 饮水目标（' + goalMap.water + '杯/天）</span><span class="current">' + avgW.toFixed(1) + '/' + goalMap.water + ' 杯</span></div>' +
+                    '<div class="progress-bar"><div class="progress-fill water" style="width:' + wPct + '%;"></div></div>' +
+                    '</div>';
+            }
+            if (goalMap.steps && goalMap.steps > 0) {
+                var avgS = r.avgSteps ? parseInt(r.avgSteps) : 0;
+                var sPct = Math.min(avgS / goalMap.steps * 100, 100);
+                html += '<div>' +
+                    '<div class="progress-label"><span>&#128694; 步数目标（' + goalMap.steps + '步/天）</span><span class="current">' + avgS + '/' + goalMap.steps + ' 步</span></div>' +
+                    '<div class="progress-bar"><div class="progress-fill steps" style="width:' + sPct + '%;"></div></div>' +
+                    '</div>';
+            }
+            if (goalMap.sleep && goalMap.sleep > 0) {
+                var avgSl = r.avgSleep ? parseFloat(r.avgSleep) : 0;
+                var slPct = Math.min(avgSl / goalMap.sleep * 100, 100);
+                html += '<div>' +
+                    '<div class="progress-label"><span>&#127769; 睡眠目标（' + goalMap.sleep + '小时/天）</span><span class="current">' + avgSl.toFixed(1) + '/' + goalMap.sleep + ' h</span></div>' +
+                    '<div class="progress-bar"><div class="progress-fill sleep" style="width:' + slPct + '%;"></div></div>' +
+                    '</div>';
+            }
+
+            if (html) {
+                container.innerHTML = html;
+                document.getElementById('goalCard').style.display = '';
+            }
+        }
+
+        function renderTip(r) {
+            var tipText = document.getElementById('tipText');
+            if (r.checkinDays >= 7) {
+                tipText.innerHTML = '&#127881; <strong>本周全勤打卡，太棒了！</strong>继续保持这个好习惯，健康生活每一天。';
+            } else if (r.checkinDays >= 5) {
+                tipText.innerHTML = '&#128077; <strong>本周打卡率良好！</strong>还有提升空间，争取下周实现全勤打卡。';
+            } else if (r.checkinDays >= 3) {
+                tipText.innerHTML = '&#128170; <strong>本周打卡率一般。</strong>尝试把打卡纳入每日早起/睡前例行，更容易坚持哦。';
+            } else {
+                tipText.innerHTML = '&#127807; <strong>本周打卡天数较少。</strong>健康习惯需要时间培养，从小目标开始，每天进步一点点！';
+            }
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>个人中心 - 个人健康打卡管理系统</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="/js/common.js"></script>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <a href="/" class="nav-brand">
+                <span class="brand-icon">&#127807;</span> 健康打卡
+            </a>
+            <div class="nav-links">
+                <a href="/">&#127968; 首页</a>
+                <a href="/checkin">&#9989; 打卡</a>
+                <a href="/weight">&#9878; 体重</a>
+                <a href="/routine">&#127769; 作息</a>
+                <a href="/goals">&#127919; 目标</a>
+                <a href="/achievements">&#127942; 成就</a>
+                <a href="/report" class="nav-badge">&#128200; 周报</a>
+                <a href="/profile" class="active">&#128100; 我的</a>
+                <a href="/admin" id="adminLink" style="display:none;">&#9881; 管理</a>
+                <span class="nav-user" id="navUsername">&#128100; 用户</span>
+                <a href="#" onclick="logout();return false;" style="color:#c62828;">&#128682; 退出</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="page-header">
+            <div class="page-header-left">
+                <h1>&#128100; 个人中心</h1>
+                <p>管理账户信息与查看健康数据</p>
+            </div>
+        </div>
+
+        <!-- 健康概览卡片 -->
+        <div class="stats-grid-4" style="margin-bottom:22px;" id="statsOverview"></div>
+
+        <div class="grid-2">
+            <!-- 账户信息 -->
+            <div class="card animate-fade-in-up stagger-5">
+                <div class="card-title">&#128273; 账户信息</div>
+                <div class="form-group">
+                    <label class="form-label">用户名</label>
+                    <input type="text" class="form-input" id="profileUsername" disabled>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">角色</label>
+                    <input type="text" class="form-input" id="profileRole" disabled>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">昵称</label>
+                    <input type="text" class="form-input" id="profileNickname" placeholder="请输入昵称">
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">身高（cm）</label>
+                        <input type="number" class="form-input" id="profileHeight" step="0.1" min="50" max="250" placeholder="用于BMI计算">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">出生日期</label>
+                        <input type="date" class="form-input" id="profileBirthday">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">性别</label>
+                        <select class="form-input" id="profileGender">
+                            <option value="0">未设置</option>
+                            <option value="1">&#128104; 男</option>
+                            <option value="2">&#128105; 女</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">注册时间</label>
+                    <input type="text" class="form-input" id="profileCreatedAt" disabled>
+                </div>
+                <button class="btn btn-primary btn-block" onclick="saveProfile()">&#128260; 保存修改</button>
+            </div>
+
+            <div>
+                <!-- BMI 展示 -->
+                <div class="card animate-fade-in-up stagger-6" style="margin-bottom:16px;" id="bmiCard">
+                    <div class="card-title">&#9878; BMI 身体质量指数</div>
+                    <p style="color:var(--text-muted);text-align:center;padding:20px 0;" id="bmiDefault">
+                        &#128161; 请在左侧设置身高，并记录体重后即可计算BMI指数。
+                    </p>
+                    <div id="bmiContent" style="display:none;">
+                        <div style="display:flex;align-items:center;gap:20px;">
+                            <div class="score-ring" style="width:120px;height:120px;margin:0;">
+                                <svg width="120" height="120" viewBox="0 0 120 120">
+                                    <circle cx="60" cy="60" r="50" fill="none" stroke="#e8ece9" stroke-width="8"/>
+                                    <circle cx="60" cy="60" r="50" fill="none" id="bmiCircle" stroke-width="8"
+                                            stroke-linecap="round" stroke-dasharray="314" stroke-dashoffset="314"
+                                            style="transition:stroke-dashoffset 1.2s ease;"/>
+                                </svg>
+                                <div class="score-value" style="font-size:1.6rem;">
+                                    <span id="bmiValue">--</span>
+                                    <span class="label" style="font-size:0.6rem;">kg/m²</span>
+                                </div>
+                            </div>
+                            <div style="flex:1;">
+                                <div style="font-size:1.2rem;font-weight:700;margin-bottom:4px;" id="bmiCategory"></div>
+                                <div style="font-size:0.82rem;color:var(--text-secondary);" id="bmiTip"></div>
+                                <div style="font-size:0.72rem;color:var(--text-muted);margin-top:6px;">
+                                    BMI = 体重(kg) / 身高²(m²) &nbsp;|&nbsp; 标准范围：18.5 - 24
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 快捷入口 -->
+                <div class="card animate-fade-in-up stagger-7" style="margin-bottom:16px;">
+                    <div class="card-title">&#128170; 快速入口</div>
+                    <div style="display:flex;flex-direction:column;gap:10px;">
+                        <a href="/checkin" class="btn btn-primary btn-block">&#9989; 每日打卡</a>
+                        <a href="/weight" class="btn btn-outline btn-block">&#9878; 体重管理</a>
+                        <a href="/routine" class="btn btn-outline btn-block">&#127769; 作息饮食</a>
+                        <a href="/goals" class="btn btn-outline btn-block">&#127919; 健康目标</a>
+                        <a href="/report" class="btn btn-outline btn-block">&#128200; 健康周报</a>
+                        <a href="/achievements" class="btn btn-outline btn-block">&#127942; 成就徽章</a>
+                        <a href="/api/export/checkins" class="btn btn-ghost btn-block">&#128190; 导出打卡数据</a>
+                    </div>
+                </div>
+
+                <!-- 建议 -->
+                <div class="tip-card">
+                    <div class="tip-icon">&#128161;</div>
+                    <div class="tip-text">
+                        完成个人信息设置（身高、出生日期、性别）可以获得更精准的健康数据分析和建议。
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <a href="/checkin" class="fab" id="fabBtn" title="快速打卡">&#9989;</a>
+
+    <script>
+        var currentUser = null;
+
+        (function() {
+            initPage();
+        })();
+
+        async function initPage() {
+            currentUser = await checkLogin();
+            if (!currentUser) { window.location.href = '/login'; return; }
+
+            if (currentUser.role === 'ADMIN') {
+                document.getElementById('adminLink').style.display = '';
+            }
+
+            await loadProfile();
+            await loadStats();
+            await loadBmi();
+            initCardAnimations();
+        }
+
+        async function loadProfile() {
+            document.getElementById('profileUsername').value = currentUser.username || '';
+            document.getElementById('profileRole').value = currentUser.role === 'ADMIN' ? '管理员' : '普通用户';
+            document.getElementById('profileNickname').value = currentUser.nickname || '';
+            document.getElementById('profileHeight').value = currentUser.height || '';
+            document.getElementById('profileBirthday').value = currentUser.birthday || '';
+            document.getElementById('profileGender').value = currentUser.gender !== undefined ? currentUser.gender : 0;
+            document.getElementById('profileCreatedAt').value = currentUser.createdAt ? formatDate(currentUser.createdAt) : '--';
+        }
+
+        async function saveProfile() {
+            var data = await apiPut('/api/user/profile', {
+                nickname: document.getElementById('profileNickname').value,
+                height: parseFloat(document.getElementById('profileHeight').value) || null,
+                birthday: document.getElementById('profileBirthday').value || null,
+                gender: parseInt(document.getElementById('profileGender').value) || 0
+            });
+
+            if (data) {
+                showToast('个人信息保存成功！', 'success');
+                await loadBmi();
+            }
+        }
+
+        async function loadStats() {
+            var checkinData = await apiGet('/api/checkin/history');
+            var totalCi = checkinData && checkinData.data ? checkinData.data.length : 0;
+
+            var weightData = await apiGet('/api/weight');
+            var totalWr = weightData && weightData.data ? weightData.data.length : 0;
+
+            var routineData = await apiGet('/api/routine');
+            var totalSd = routineData && routineData.data ? routineData.data.length : 0;
+
+            var achData = await apiGet('/api/achievement');
+            var badgeCount = 0;
+            var totalBadges = 12;
+            if (achData && achData.data) {
+                badgeCount = achData.data.filter(function(a) { return a.unlocked; }).length;
+            }
+
+            var html = '' +
+                '<div class="stat-card animate-fade-in-up stagger-1"><div class="stat-icon green">&#9989;</div><div class="stat-info"><div class="stat-value">' + totalCi + '<span class="unit">天</span></div><div class="stat-label">累计打卡</div></div></div>' +
+                '<div class="stat-card animate-fade-in-up stagger-2"><div class="stat-icon teal">&#9878;</div><div class="stat-info"><div class="stat-value">' + totalWr + '<span class="unit">次</span></div><div class="stat-label">体重记录</div></div></div>' +
+                '<div class="stat-card animate-fade-in-up stagger-3"><div class="stat-icon blue">&#127769;</div><div class="stat-info"><div class="stat-value">' + totalSd + '<span class="unit">次</span></div><div class="stat-label">作息记录</div></div></div>' +
+                '<div class="stat-card animate-fade-in-up stagger-4"><div class="stat-icon purple">&#127942;</div><div class="stat-info"><div class="stat-value">' + badgeCount + '<span class="unit">/' + totalBadges + '</span></div><div class="stat-label">成就徽章</div></div></div>';
+            document.getElementById('statsOverview').innerHTML = html;
+        }
+
+        async function loadBmi() {
+            var weightData = await apiGet('/api/weight/latest');
+            if (!weightData || !weightData.data || !currentUser.height) return;
+
+            var weight = parseFloat(weightData.data.weight);
+            var height = parseFloat(currentUser.height) / 100;
+            if (!height || height <= 0) return;
+
+            var bmi = weight / (height * height);
+            var cat, color, tip;
+            if (bmi < 18.5) { cat = '偏瘦'; color = '#ff9800'; tip = '体重偏低，建议适当增加营养摄入。'; }
+            else if (bmi < 24) { cat = '正常'; color = '#2e7d52'; tip = '体重在正常范围内，保持良好习惯！'; }
+            else if (bmi < 28) { cat = '偏胖'; color = '#f57c00'; tip = '体重略高，建议控制饮食热量。'; }
+            else { cat = '肥胖'; color = '#e53935'; tip = '体重偏高，建议咨询医生制定减重计划。'; }
+
+            var offset = 314 - (bmi / 35 * 314);
+            document.getElementById('bmiDefault').style.display = 'none';
+            document.getElementById('bmiContent').style.display = '';
+            document.getElementById('bmiValue').textContent = bmi.toFixed(1);
+            document.getElementById('bmiCircle').style.stroke = color;
+            document.getElementById('bmiCircle').style.strokeDashoffset = offset;
+            document.getElementById('bmiCategory').textContent = cat;
+            document.getElementById('bmiCategory').style.color = color;
+            document.getElementById('bmiTip').textContent = tip;
+        }
+    </script>
+</body>
+</html>

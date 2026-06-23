@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>统计趋势 - 管理后台</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="/js/common.js"></script>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="logo"><span>&#128200;</span> 统计趋势</div>
+        <ul class="nav-links">
+            <li><a href="/admin">数据概览</a></li>
+            <li><a href="/admin/users">用户管理</a></li>
+            <li><a href="/admin/stats" class="active">统计趋势</a></li>
+            <li><a href="/">&#8592; 返回前台</a></li>
+        </ul>
+        <div class="user-menu">
+            <span class="nickname nickname-display">管理员</span>
+            <button onclick="logout()">退出</button>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="page-header">
+            <div class="page-header-left">
+                <h1>&#128200; 全站统计趋势分析</h1>
+                <p>多维度数据趋势分析，洞察全站健康动态</p>
+            </div>
+            <div class="tabs" id="timeRangeTabs">
+                <button class="tab-btn active" onclick="switchRange(7, this)">近7天</button>
+                <button class="tab-btn" onclick="switchRange(30, this)">近30天</button>
+            </div>
+        </div>
+
+        <div class="chart-container" style="margin-bottom:24px;">
+            <div class="card-title" style="margin-bottom:4px;">&#128200; 全站每日打卡趋势</div>
+            <p style="color:var(--text-muted);font-size:0.82rem;margin-bottom:14px;">每日独立打卡人数变化</p>
+            <canvas id="mainTrendChart" height="300"></canvas>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:24px;">
+            <div class="chart-container">
+                <div class="card-title" style="margin-bottom:14px;">&#128512; 心情分布</div>
+                <canvas id="moodDistChart" height="260"></canvas>
+            </div>
+            <div class="chart-container">
+                <div class="card-title" style="margin-bottom:14px;">&#128694; 步数分布</div>
+                <canvas id="stepsDistChart" height="260"></canvas>
+            </div>
+        </div>
+
+        <div class="chart-container" style="margin-bottom:24px;">
+            <div class="card-title" style="margin-bottom:14px;">&#127947; 运动 &amp; 饮水趋势对比</div>
+            <canvas id="exWaterChart" height="280"></canvas>
+        </div>
+
+        <div class="grid-3" style="margin-bottom:24px;" id="summaryCards">
+            <div class="card text-center">
+                <div style="font-size:2.4rem;margin-bottom:6px;">&#128200;</div>
+                <div style="font-size:1.8rem;font-weight:800;color:#2e7d52;" id="peakDay">--</div>
+                <div style="color:var(--text-muted);font-size:0.82rem;">期间最高单日打卡</div>
+            </div>
+            <div class="card text-center">
+                <div style="font-size:2.4rem;margin-bottom:6px;">&#128202;</div>
+                <div style="font-size:1.8rem;font-weight:800;color:#1565c0;" id="avgDaily">--</div>
+                <div style="color:var(--text-muted);font-size:0.82rem;">日均打卡人数</div>
+            </div>
+            <div class="card text-center">
+                <div style="font-size:2.4rem;margin-bottom:6px;">&#128640;</div>
+                <div style="font-size:1.8rem;font-weight:800;color:#e65100;" id="totalCheckins">--</div>
+                <div style="color:var(--text-muted);font-size:0.82rem;">期间总打卡次数</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        var mainChart = null;
+        var moodChart = null;
+        var stepsChart = null;
+        var exWaterChart = null;
+        var currentRange = 7;
+        var cachedStats = null;
+
+        async function loadAllData() {
+            cachedStats = await apiGet('/api/admin/stats');
+            if (cachedStats && cachedStats.data) {
+                renderMoodChart();
+                renderStepsChart();
+            }
+            loadTrend(currentRange);
+        }
+
+        function switchRange(days, btn) {
+            currentRange = days;
+            document.querySelectorAll('#timeRangeTabs .tab-btn').forEach(function(b) { b.classList.remove('active'); });
+            if (btn) btn.classList.add('active');
+            loadTrend(days);
+        }
+
+        async function loadTrend(days) {
+            var data = await apiGet('/api/chart/admin/checkin-trend?days=' + days);
+            if (!data || !data.data) return;
+
+            var d = data.data;
+            var labels = d.labels;
+            var values = d.data;
+
+            // 计算汇总
+            var peak = 0;
+            var total = 0;
+            for (var i = 0; i < values.length; i++) {
+                total += values[i];
+                if (values[i] > peak) peak = values[i];
+            }
+            var avg = Math.round(total / values.length);
+
+            document.getElementById('peakDay').textContent = peak + ' 人';
+            document.getElementById('avgDaily').textContent = avg + ' 人';
+            document.getElementById('totalCheckins').textContent = total + ' 次';
+
+            var ctx = document.getElementById('mainTrendChart');
+            if (!ctx) return;
+            if (mainChart) mainChart.destroy();
+
+            var gradient = ctx.getContext('2d').createLinearGradient(0, 0, 0, 300);
+            gradient.addColorStop(0, 'rgba(46,125,82,0.3)');
+            gradient.addColorStop(1, 'rgba(46,125,82,0.02)');
+
+            mainChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: '打卡人数',
+                        data: values,
+                        borderColor: '#2e7d52',
+                        backgroundColor: gradient,
+                        borderWidth: 2.5,
+                        tension: 0.4,
+                        fill: true,
+                        pointRadius: 3,
+                        pointBackgroundColor: '#2e7d52',
+                        pointBorderColor: '#fff',
+                        pointBorderWidth: 2,
+                        pointHoverRadius: 7,
+                        pointHoverBackgroundColor: '#2e7d52',
+                        pointHoverBorderColor: '#fff',
+                        pointHoverBorderWidth: 3
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    interaction: {
+                        intersect: false,
+                        mode: 'index'
+                    },
+                    plugins: {
+                        legend: {
+                            display: true,
+                            position: 'top',
+                            labels: {
+                                usePointStyle: true,
+                                boxWidth: 8,
+                                padding: 12
+                            }
+                        },
+                        tooltip: {
+                            backgroundColor: 'rgba(30,30,30,0.85)',
+                            titleFont: { size: 13 },
+                            bodyFont: { size: 12 },
+                            padding: 12,
+                            cornerRadius: 8,
+                            callbacks: {
+                                label: function(ctx) { return '打卡人数: ' + ctx.raw + ' 人'; }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: { precision: 0 },
+                            grid: { color: 'rgba(0,0,0,0.05)' }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: { maxTicksLimit: days <= 7 ? 7 : 15, maxRotation: 0 }
+                        }
+                    }
+                }
+            });
+
+            // Also try to load exercise/water trend if days <= 7
+            if (days <= 7) {
+                loadExWaterTrend();
+            }
+        }
+
+        async function loadExWaterTrend() {
+            try {
+                var [exData, waterData] = await Promise.all([
+                    apiGet('/api/chart/exercise-trend'),
+                    apiGet('/api/chart/water-trend')
+                ]);
+
+                var ctx = document.getElementById('exWaterChart');
+                if (!ctx) return;
+                if (exWaterChart) exWaterChart.destroy();
+
+                var labels = [];
+                var exVals = [];
+                var waterVals = [];
+
+                if (exData && exData.data) {
+                    labels = exData.data.labels || [];
+                    exVals = exData.data.data || [];
+                }
+                if (waterData && waterData.data) {
+                    if (!labels.length) labels = waterData.data.labels || [];
+                    waterVals = waterData.data.data || [];
+                }
+
+                if (!labels.length) {
+                    document.getElementById('exWaterChart').parentElement.innerHTML =
+                        '<div class="card-title" style="margin-bottom:14px;">&#127947; 运动 &amp; 饮水趋势对比</div>' +
+                        '<p style="color:var(--text-muted);text-align:center;padding:30px;">暂无用户打卡数据</p>';
+                    return;
+                }
+
+                exWaterChart = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [
+                            {
+                                label: '运动(分钟)',
+                                data: exVals,
+                                backgroundColor: 'rgba(244,81,30,0.55)',
+                                borderColor: '#f4511e',
+                                borderWidth: 1,
+                                borderRadius: 6,
+                                order: 2
+                            },
+                            {
+                                label: '饮水(杯)',
+                                data: waterVals,
+                                type: 'line',
+                                borderColor: '#1e88e5',
+                                backgroundColor: 'rgba(30,136,229,0.06)',
+                                fill: true,
+                                tension: 0.4,
+                                pointRadius: 5,
+                                pointBackgroundColor: '#1e88e5',
+                                pointBorderColor: '#fff',
+                                pointBorderWidth: 2,
+                                borderWidth: 2.5,
+                                order: 1
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        interaction: { intersect: false, mode: 'index' },
+                        plugins: {
+                            legend: {
+                                position: 'bottom',
+                                labels: { usePointStyle: true, boxWidth: 8, padding: 16 }
+                            }
+                        },
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                grid: { color: 'rgba(0,0,0,0.04)' }
+                            },
+                            x: { grid: { display: false } }
+                        }
+                    }
+                });
+            } catch(e) {
+                console.error('加载运动/饮水趋势失败:', e);
+            }
+        }
+
+        function renderMoodChart() {
+            if (!cachedStats || !cachedStats.data || !cachedStats.data.weeklyMoodDistribution) return;
+
+            var moodData = cachedStats.data.weeklyMoodDistribution;
+            var moodLabels = {
+                happy: '&#128522; 开心',
+                normal: '&#128528; 一般',
+                sad: '&#128546; 难过',
+                tired: '&#128564; 疲惫',
+                excited: '&#129321; 兴奋',
+                angry: '&#128545; 生气'
+            };
+            var moodColors = ['#fdcb6e', '#b2bec3', '#74b9ff', '#a29bfe', '#e17055', '#f0932b'];
+
+            var ctx = document.getElementById('moodDistChart');
+            if (!ctx) return;
+            if (moodChart) moodChart.destroy();
+
+            moodChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(moodData).map(function(k) { return moodLabels[k] || k; }),
+                    datasets: [{
+                        data: Object.values(moodData),
+                        backgroundColor: Object.keys(moodData).map(function(_, i) { return moodColors[i % moodColors.length]; }),
+                        borderWidth: 2,
+                        borderColor: '#fff',
+                        hoverBorderWidth: 3
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { usePointStyle: true, boxWidth: 8, padding: 14, font: { size: 11 } }
+                        }
+                    },
+                    cutout: '58%'
+                }
+            });
+        }
+
+        function renderStepsChart() {
+            if (!cachedStats || !cachedStats.data || !cachedStats.data.stepsDistribution) return;
+
+            var stepsData = cachedStats.data.stepsDistribution;
+            var distKeys = Object.keys(stepsData);
+            var distLabels = {
+                '<5000': '不足5000',
+                '5000-8000': '5000-8000',
+                '8000-10000': '8000-10000',
+                '10000+': '万步以上'
+            };
+            var distColors = ['rgba(239,83,80,0.65)', 'rgba(255,167,38,0.65)', 'rgba(102,187,106,0.65)', 'rgba(46,125,82,0.7)'];
+
+            var ctx = document.getElementById('stepsDistChart');
+            if (!ctx) return;
+            if (stepsChart) stepsChart.destroy();
+
+            stepsChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: distKeys.map(function(k) { return distLabels[k] || k; }),
+                    datasets: [{
+                        data: Object.values(stepsData),
+                        backgroundColor: distKeys.map(function(_, i) { return distColors[i % 4]; }),
+                        borderRadius: 8,
+                        borderSkipped: false
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: function(ctx) { return ctx.raw + ' 人次'; }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: 'rgba(0,0,0,0.04)' } },
+                        x: { grid: { display: false } }
+                    }
+                }
+            });
+        }
+
+        loadAllData();
+    </script>
+</body>
+</html>

@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>成就徽章 - 健康管理平台</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="/js/common.js"></script>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <a href="/" class="nav-brand">
+                <span class="brand-icon">&#127807;</span> 健康打卡
+            </a>
+            <div class="nav-links">
+                <a href="/">&#127968; 首页</a>
+                <a href="/checkin">&#9989; 打卡</a>
+                <a href="/weight">&#9878; 体重</a>
+                <a href="/routine">&#127769; 作息</a>
+                <a href="/goals">&#127919; 目标</a>
+                <a href="/achievements" class="active">&#127942; 成就</a>
+                <a href="/report" class="nav-badge">&#128200; 周报</a>
+                <a href="/profile">&#128100; 我的</a>
+                <a href="/admin" id="adminLink" style="display:none;">&#9881; 管理</a>
+                <span class="nav-user" id="navUsername">&#128100; 用户</span>
+                <a href="#" onclick="logout();return false;" style="color:#c62828;">&#128682; 退出</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="page-header">
+            <div class="page-header-left">
+                <h1>&#127942; 成就徽章墙</h1>
+                <p>解锁健康生活方式，收集专属荣誉徽章</p>
+            </div>
+            <div>
+                <span class="badge badge-teal" style="font-size:0.9rem;padding:8px 18px;" id="earnedBadge">
+                    已解锁 <strong id="earnedCount">0</strong> / <strong id="totalCount">12</strong>
+                </span>
+            </div>
+        </div>
+
+        <div class="card" style="margin-bottom:24px;">
+            <div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap;">
+                <div style="font-size:3rem;">&#127942;</div>
+                <div style="flex:1;">
+                    <div style="font-weight:700;font-size:1.1rem;margin-bottom:4px;">成就收集进度</div>
+                    <div class="progress-bar" style="margin-bottom:6px;">
+                        <div class="progress-fill green" id="progressFill" style="width:0%;"></div>
+                    </div>
+                    <div class="progress-label">
+                        <span class="current" id="progressCurrent">0 / 12 已解锁</span>
+                        <span class="target" id="progressPercent">0%</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="badge-grid" id="badgeGrid">
+            <p style="grid-column:1/-1;text-align:center;color:var(--text-muted);padding:40px;">加载中...</p>
+        </div>
+
+        <div id="allUnlockedMsg" style="display:none;">
+            <div class="tip-card" style="margin-top:24px;background:linear-gradient(135deg, #e8f5e9 0%, #fff9c4 50%, #f3e5f5 100%);">
+                <div class="tip-icon">&#127881;</div>
+                <div class="tip-text" style="font-weight:700;font-size:1rem;">
+                    恭喜！你已经解锁了全部 12 枚成就徽章，是真正的健康达人！
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        var currentUser = null;
+
+        (function() {
+            initPage();
+        })();
+
+        async function initPage() {
+            currentUser = await checkLogin();
+            if (!currentUser) {
+                window.location.href = '/login';
+                return;
+            }
+            
+            // 更新用户名显示
+            document.getElementById('navUsername').textContent = '👤 ' + (currentUser.nickname || currentUser.username);
+            
+            // 如果是管理员，显示管理链接
+            if (currentUser.role === 'ADMIN') {
+                document.getElementById('adminLink').style.display = '';
+            }
+            
+            loadAchievements();
+        }
+
+        var badgeDefinitions = [
+            { type: 'FIRST_CHECKIN', name: '初次打卡', icon: '&#127807;', desc: '完成第一次健康打卡', color: '#4caf7c' },
+            { type: 'STREAK_7', name: '三天坚持', icon: '&#128293;', desc: '连续打卡3天', color: '#ff9800' },
+            { type: 'STREAK_30', name: '一周达人', icon: '&#11088;', desc: '连续打卡7天', color: '#ffc107' },
+            { type: 'STREAK_100', name: '半月坚持', icon: '&#128170;', desc: '连续打卡14天', color: '#f44336' },
+            { type: 'WEIGHT_GOAL', name: '月度王者', icon: '&#128081;', desc: '连续打卡30天', color: '#9c27b0' },
+            { type: 'STEPS_MASTER', name: '万步达人', icon: '&#128694;', desc: '单日步数超过10000步', color: '#2196f3' },
+            { type: 'WATER_MASTER', name: '饮水充足', icon: '&#128167;', desc: '单日饮水达到8杯', color: '#00bcd4' },
+            { type: 'EXERCISE_MASTER', name: '运动健将', icon: '&#127939;', desc: '单日运动超过60分钟', color: '#ff5722' },
+            { type: 'SLEEP_MASTER', name: '开心达人', icon: '&#128522;', desc: '累计5天心情为开心', color: '#e91e63' },
+            { type: 'PERFECT_DAY', name: '优质睡眠', icon: '&#128564;', desc: '睡眠质量达到"很好"', color: '#3f51b5' },
+            { type: 'SCORE_90', name: '月度全勤', icon: '&#128197;', desc: '累计打卡超过30天', color: '#009688' },
+            { type: 'MEMBER_30', name: '体重达标', icon: '&#127919;', desc: '体重达到目标值', color: '#8bc34a' }
+        ];
+
+        async function loadAchievements() {
+            var data = await apiGet('/api/achievement');
+            var grid = document.getElementById('badgeGrid');
+            if (!data || !data.data) {
+                grid.innerHTML = '<p style="grid-column:1/-1;text-align:center;color:var(--text-muted);padding:40px;">暂无成就数据</p>';
+                return;
+            }
+
+            var achievements = data.data;
+            var unlockedMap = {};
+            achievements.forEach(function(a) {
+                unlockedMap[a.type] = a.unlocked;
+            });
+
+            var earnedCount = achievements.filter(function(a) { return a.unlocked; }).length;
+            var totalCount = 12;
+
+            document.getElementById('earnedCount').textContent = earnedCount;
+            document.getElementById('totalCount').textContent = totalCount;
+            document.getElementById('progressFill').style.width = (earnedCount / totalCount * 100) + '%';
+            document.getElementById('progressCurrent').textContent = earnedCount + ' / ' + totalCount + ' 已解锁';
+            document.getElementById('progressPercent').textContent = Math.round(earnedCount / totalCount * 100) + '%';
+
+            if (earnedCount === totalCount) {
+                document.getElementById('allUnlockedMsg').style.display = '';
+            }
+
+            grid.innerHTML = badgeDefinitions.map(function(b, i) {
+                var earned = unlockedMap[b.type] === true;
+                return '<div class="badge-card ' + (earned ? 'earned' : 'locked') + ' animate-fade-in-up stagger-' + ((i % 6) + 1) + '">' +
+                    '<div class="badge-status">' + (earned ? '&#9989;' : '&#128274;') + '</div>' +
+                    '<span class="badge-icon" style="color:' + b.color + ';">' + b.icon + '</span>' +
+                    '<div class="badge-name">' + b.name + '</div>' +
+                    '<div class="badge-desc">' + b.desc + '</div>' +
+                    '</div>';
+            }).join('');
+        }
+    </script>
+</body>
+</html>

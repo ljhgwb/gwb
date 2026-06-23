@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>个人健康打卡管理系统 - 首页</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="/js/common.js"></script>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <a href="/" class="nav-brand">
+                <span class="brand-icon">&#127807;</span> 健康打卡
+            </a>
+            <div class="nav-links">
+                <a href="/" class="active">&#127968; 首页</a>
+                <a href="/checkin">&#9989; 打卡</a>
+                <a href="/weight">&#9878; 体重</a>
+                <a href="/routine">&#127769; 作息</a>
+                <a href="/goals">&#127919; 目标</a>
+                <a href="/achievements">&#127942; 成就</a>
+                <a href="/report" class="nav-badge">&#128200; 周报</a>
+                <a href="/profile">&#128100; 我的</a>
+                <a href="/admin" id="adminLink" style="display:none;">&#9881; 管理</a>
+                <span class="nav-user" id="navUsername">&#128100; 用户</span>
+                <a href="#" onclick="logout();return false;" style="color:#c62828;">&#128682; 退出</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+        <!-- Hero 区 -->
+        <div class="hero-section">
+            <h1>&#127807; 个人健康打卡管理系统</h1>
+            <p>记录每一天 · 看见进步 · 拥抱健康生活</p>
+            <a href="/checkin" class="btn btn-lg" id="heroCheckinBtn">&#9989; 立即打卡</a>
+            <div class="hero-stats">
+                <div class="hero-stat">
+                    <div class="stat-num" id="heroTotalUsers">--</div>
+                    <div class="stat-label">注册用户</div>
+                </div>
+                <div class="hero-stat">
+                    <div class="stat-num">&#127807;</div>
+                    <div class="stat-label">健康生活</div>
+                </div>
+                <div class="hero-stat">
+                    <div class="stat-num">&#128170;</div>
+                    <div class="stat-label">坚持打卡</div>
+                </div>
+                <div class="hero-stat">
+                    <div class="stat-num">&#128200;</div>
+                    <div class="stat-label">数据可视化</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 今日状态卡片 -->
+        <div class="today-card" id="todayCard">
+            <div class="check-status" id="todayCheckStatus">&#9200;</div>
+            <h2 id="todayCheckTitle">今天还没打卡哦</h2>
+            <p id="todayCheckDesc">快来记录今天的健康数据吧！</p>
+            <a href="/checkin" class="btn btn-lg" style="background:rgba(255,255,255,0.22);color:#fff;margin-top:8px;border:1px solid rgba(255,255,255,0.3);">&#9989; 立即打卡</a>
+        </div>
+
+        <!-- 统计卡片 + 健康评分 -->
+        <div class="grid-2" style="margin-bottom:28px;">
+            <!-- 健康评分环 -->
+            <div class="health-score-card">
+                <div style="font-size:0.9rem;font-weight:700;color:var(--text-secondary);margin-bottom:8px;">&#11088; 综合健康评分</div>
+                <div class="score-ring" id="scoreRing">
+                    <svg width="160" height="160" viewBox="0 0 160 160">
+                        <circle class="bg" cx="80" cy="80" r="70"/>
+                        <circle class="fill" id="scoreCircle" cx="80" cy="80" r="70"
+                                stroke="url(#scoreGradient)" stroke-dasharray="440" stroke-dashoffset="440"/>
+                        <defs>
+                            <linearGradient id="scoreGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" stop-color="#2e7d52"/>
+                                <stop offset="50%" stop-color="#4caf7c"/>
+                                <stop offset="100%" stop-color="#00897b"/>
+                            </linearGradient>
+                        </defs>
+                    </svg>
+                    <div class="score-value">
+                        <span id="scoreNum">0</span>
+                        <span class="label">分</span>
+                    </div>
+                </div>
+                <div class="score-grade" id="scoreGrade" style="background:var(--primary-pale);color:var(--primary-mid);">--</div>
+                <div style="font-size:0.76rem;color:var(--text-muted);margin-top:8px;">
+                    连续打卡 <strong id="streakDays">0</strong> 天 | 累计 <strong id="totalCheckins">0</strong> 天
+                </div>
+            </div>
+
+            <!-- 统计卡片组 -->
+            <div style="display:flex;flex-direction:column;gap:16px;">
+                <div class="stat-card animate-fade-in-up stagger-1 clickable" onclick="location.href='/checkin'">
+                    <div class="stat-icon green">&#128293;</div>
+                    <div class="stat-info">
+                        <div class="stat-value" id="totalCheckinDays">0<span class="unit">天</span></div>
+                        <div class="stat-label">累计打卡</div>
+                        <div class="stat-delta positive" id="streakInfo">&#128170; 连续 0 天</div>
+                    </div>
+                </div>
+                <div class="stat-card animate-fade-in-up stagger-2 clickable" onclick="location.href='/weight'">
+                    <div class="stat-icon teal">&#9878;</div>
+                    <div class="stat-info">
+                        <div class="stat-value" id="latestWeight">--</div>
+                        <div class="stat-label">最新体重</div>
+                        <div class="stat-delta neutral" id="bmiInfo">--</div>
+                    </div>
+                </div>
+                <div class="stat-card animate-fade-in-up stagger-3 clickable" id="latestBadgeCard" onclick="location.href='/achievements'" style="display:none;">
+                    <div class="stat-icon purple">&#127942;</div>
+                    <div class="stat-info">
+                        <div class="stat-value stat-value-sm" id="latestBadgeName">--</div>
+                        <div class="stat-label" id="badgeCountInfo">--</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 本周概览 -->
+        <div class="card" style="margin-bottom:24px;" id="weekOverviewCard">
+            <div class="card-header">
+                <div class="card-title"><span class="icon">&#128197;</span> 本周健康概览</div>
+                <a href="/report" class="btn btn-ghost btn-sm">查看周报 &#10132;</a>
+            </div>
+            <div class="stats-grid-4">
+                <div style="text-align:center;padding:10px;">
+                    <div class="stat-value" id="weekDays" style="font-size:1.8rem;color:var(--primary-mid);">0<span style="font-size:0.7rem;">天</span></div>
+                    <div style="font-size:0.76rem;color:var(--text-muted);">打卡天数</div>
+                </div>
+                <div style="text-align:center;padding:10px;">
+                    <div class="stat-value" id="weekAvgEx" style="font-size:1.8rem;color:#f4511e;">0<span style="font-size:0.7rem;">min</span></div>
+                    <div style="font-size:0.76rem;color:var(--text-muted);">日均运动</div>
+                </div>
+                <div style="text-align:center;padding:10px;">
+                    <div class="stat-value" id="weekAvgWater" style="font-size:1.8rem;color:#1e88e5;">0<span style="font-size:0.7rem;">杯</span></div>
+                    <div style="font-size:0.76rem;color:var(--text-muted);">日均饮水</div>
+                </div>
+                <div style="text-align:center;padding:10px;">
+                    <div class="stat-value" id="weekAvgSteps" style="font-size:1.8rem;color:#43a047;">0<span style="font-size:0.7rem;">步</span></div>
+                    <div style="font-size:0.76rem;color:var(--text-muted);">日均步数</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 健康小贴士 -->
+        <div class="tip-card" style="margin-bottom:24px;" id="dailyTip">
+            <div class="tip-icon">&#128161;</div>
+            <div class="tip-text" id="tipText">每天喝8杯水（约2升），保持身体水分平衡，促进新陈代谢。</div>
+        </div>
+
+        <!-- 功能入口卡片 -->
+        <div class="page-header">
+            <div class="page-header-left">
+                <h1>核心功能</h1>
+                <p>全方位管理您的健康数据</p>
+            </div>
+        </div>
+
+        <div class="grid-3">
+            <a href="/checkin" style="text-decoration:none;color:inherit;">
+                <div class="card animate-fade-in-up stagger-1" style="cursor:pointer;">
+                    <div style="font-size:2.8rem;margin-bottom:14px;">&#9989;</div>
+                    <div class="card-title">每日打卡</div>
+                    <p style="color:var(--text-secondary);font-size:0.86rem;">记录心情、运动、饮水与步数，养成健康好习惯。</p>
+                </div>
+            </a>
+            <a href="/weight" style="text-decoration:none;color:inherit;">
+                <div class="card animate-fade-in-up stagger-2" style="cursor:pointer;">
+                    <div style="font-size:2.8rem;margin-bottom:14px;">&#9878;</div>
+                    <div class="card-title">体重管理</div>
+                    <p style="color:var(--text-secondary);font-size:0.86rem;">追踪体重变化趋势，BMI指数分析，科学身材管理。</p>
+                </div>
+            </a>
+            <a href="/routine" style="text-decoration:none;color:inherit;">
+                <div class="card animate-fade-in-up stagger-3" style="cursor:pointer;">
+                    <div style="font-size:2.8rem;margin-bottom:14px;">&#127769;</div>
+                    <div class="card-title">作息饮食</div>
+                    <p style="color:var(--text-secondary);font-size:0.86rem;">睡眠质量监测，三餐饮食管理，改善生活规律。</p>
+                </div>
+            </a>
+        </div>
+
+        <div class="grid-3" style="margin-top:20px;">
+            <a href="/goals" style="text-decoration:none;color:inherit;">
+                <div class="card animate-fade-in-up stagger-4" style="cursor:pointer;">
+                    <div style="font-size:2.8rem;margin-bottom:14px;">&#127919;</div>
+                    <div class="card-title">健康目标</div>
+                    <p style="color:var(--text-secondary);font-size:0.86rem;">设定专属目标，体重/步数/饮水/运动个性化管理。</p>
+                </div>
+            </a>
+            <a href="/achievements" style="text-decoration:none;color:inherit;">
+                <div class="card animate-fade-in-up stagger-5" style="cursor:pointer;">
+                    <div style="font-size:2.8rem;margin-bottom:14px;">&#127942;</div>
+                    <div class="card-title">成就徽章</div>
+                    <p style="color:var(--text-secondary);font-size:0.86rem;">解锁12枚健康成就徽章，记录每一个里程碑。</p>
+                </div>
+            </a>
+            <a href="/report" style="text-decoration:none;color:inherit;">
+                <div class="card animate-fade-in-up stagger-6" style="cursor:pointer;">
+                    <div style="font-size:2.8rem;margin-bottom:14px;">&#128200;</div>
+                    <div class="card-title">健康周报</div>
+                    <p style="color:var(--text-secondary);font-size:0.86rem;">每周自动生成健康数据报告，全面了解身体状况。</p>
+                </div>
+            </a>
+        </div>
+    </div>
+
+    <a href="/checkin" class="fab" id="fabBtn" title="快速打卡">&#9989;</a>
+
+    <script>
+        (function() {
+            var currentUser = null;
+
+            async function loadDashboard() {
+                // 检查登录状态
+                currentUser = await checkLogin();
+                if (!currentUser) {
+                    document.getElementById('heroCheckinBtn').textContent = '✎ 立即注册开始打卡';
+                    document.getElementById('heroCheckinBtn').href = '/register';
+                    document.getElementById('todayCard').style.display = 'none';
+                    document.getElementById('weekOverviewCard').style.display = 'none';
+                    document.getElementById('fabBtn').style.display = 'none';
+                    initCardAnimations();
+                    return;
+                }
+
+                // 显示管理员链接并加载管理员统计
+                if (currentUser.role === 'ADMIN') {
+                    document.getElementById('adminLink').style.display = '';
+                    // 加载用户统计
+                    var statsData = await apiGet('/api/admin/stats');
+                    if (statsData && statsData.data) {
+                        document.getElementById('heroTotalUsers').textContent = statsData.data.totalUsers || '--';
+                    }
+                }
+
+                // 加载今日打卡
+                var checkinData = await apiGet('/api/checkin/today');
+                if (checkinData && checkinData.data) {
+                    var c = checkinData.data;
+                    document.getElementById('todayCheckStatus').innerHTML = '&#9989;';
+                    document.getElementById('todayCheckTitle').textContent = '今日已打卡！';
+                    var moodLabels = {happy:'&#128513; 开心', normal:'&#128528; 一般', sad:'&#128546; 难过', excited:'&#128525; 兴奋', tired:'&#128564; 疲惫', angry:'&#128544; 生气'};
+                    document.getElementById('todayCheckDesc').innerHTML =
+                        '心情：' + (moodLabels[c.mood] || '一般') + '<br>' +
+                        '运动 ' + (c.exerciseDuration || 0) + '分钟 · 饮水 ' + (c.water || 0) + 'ml · 步数 ' + (c.steps || 0);
+                    document.getElementById('todayCard').classList.add('checked');
+                    var btnRow = document.getElementById('todayCard').querySelector('a');
+                    if (btnRow) btnRow.innerHTML = '✎ 修改今日记录';
+                }
+
+                // 连续打卡天数
+                var streakData = await apiGet('/api/checkin/streak');
+                var streak = streakData && streakData.data !== null ? streakData.data : 0;
+                document.getElementById('streakDays').textContent = streak;
+
+                // 打卡历史
+                var historyData = await apiGet('/api/checkin/history');
+                var totalCheckins = historyData && historyData.data ? historyData.data.length : 0;
+                document.getElementById('totalCheckins').textContent = totalCheckins;
+                document.getElementById('totalCheckinDays').innerHTML = totalCheckins + '<span class="unit">天</span>';
+                document.getElementById('streakInfo').innerHTML = '&#128170; 连续 ' + streak + ' 天';
+
+                // 健康评分
+                var scoreData = await apiGet('/api/score');
+                if (scoreData && scoreData.data) {
+                    var score = Math.round(scoreData.data.totalScore);
+                    initHealthScore(score);
+                }
+
+                // 体重
+                var weightData = await apiGet('/api/weight');
+                if (weightData && weightData.data && weightData.data.length > 0) {
+                    var latest = weightData.data[weightData.data.length - 1];
+                    document.getElementById('latestWeight').innerHTML = parseFloat(latest.weight).toFixed(1) + '<span class="unit">kg</span>';
+                    if (latest.bmi) {
+                        var bmi = parseFloat(latest.bmi);
+                        var bmiCat = bmi < 18.5 ? '偏瘦' : bmi < 24 ? '正常' : bmi < 28 ? '偏胖' : '肥胖';
+                        document.getElementById('bmiInfo').textContent = 'BMI ' + bmi.toFixed(1) + ' · ' + bmiCat;
+                    }
+                }
+
+                // 成就
+                var achData = await apiGet('/api/achievement');
+                if (achData && achData.data) {
+                    var unlocked = achData.data.filter(function(a) { return a.unlocked; });
+                    var total = achData.data.length;
+                    if (unlocked.length > 0) {
+                        var latest = unlocked[unlocked.length - 1];
+                        document.getElementById('latestBadgeCard').style.display = '';
+                        document.getElementById('latestBadgeName').innerHTML = latest.icon + ' ' + latest.name;
+                        document.getElementById('badgeCountInfo').textContent = '最新解锁成就 · 共 ' + unlocked.length + '/' + total;
+                    }
+                }
+
+                // 本周概览
+                var weekData = await apiGet('/api/report/weekly');
+                if (weekData && weekData.data) {
+                    var w = weekData.data;
+                    document.getElementById('weekDays').innerHTML = (w.checkinDays || 0) + '<span style="font-size:0.7rem;">天</span>';
+                    document.getElementById('weekAvgEx').innerHTML = Math.round(w.avgExercise || 0) + '<span style="font-size:0.7rem;">min</span>';
+                    document.getElementById('weekAvgWater').innerHTML = (w.avgWater || 0).toFixed(0) + '<span style="font-size:0.7rem;">ml</span>';
+                    document.getElementById('weekAvgSteps').innerHTML = Math.round(w.avgSteps || 0) + '<span style="font-size:0.7rem;">步</span>';
+                }
+
+                // 健康小贴士
+                var tipData = await apiGet('/api/health-tip/random');
+                if (tipData && tipData.data) {
+                    document.getElementById('tipText').textContent = tipData.data.content;
+                }
+
+                initCardAnimations();
+            }
+
+            loadDashboard();
+        })();
+    </script>
+</body>
+</html>

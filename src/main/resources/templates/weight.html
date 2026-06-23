@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>体重管理 - 个人健康打卡管理系统</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="/js/common.js"></script>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <a href="/" class="nav-brand">
+                <span class="brand-icon">&#127807;</span> 健康打卡
+            </a>
+            <div class="nav-links">
+                <a href="/">&#127968; 首页</a>
+                <a href="/checkin">&#9989; 打卡</a>
+                <a href="/weight" class="active">&#9878; 体重</a>
+                <a href="/routine">&#127769; 作息</a>
+                <a href="/goals">&#127919; 目标</a>
+                <a href="/achievements">&#127942; 成就</a>
+                <a href="/report" class="nav-badge">&#128200; 周报</a>
+                <a href="/profile">&#128100; 我的</a>
+                <a href="/admin" id="adminLink" style="display:none;">&#9881; 管理</a>
+                <span class="nav-user" id="navUsername">&#128100; 用户</span>
+                <a href="#" onclick="logout();return false;" style="color:#c62828;">&#128682; 退出</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="page-header">
+            <div class="page-header-left">
+                <h1>&#9878; 体重管理</h1>
+                <p>科学管理体重，可视化变化趋势</p>
+            </div>
+            <span class="badge" id="bmiBadge" style="display:none;font-size:0.9rem;padding:8px 18px;"></span>
+        </div>
+
+        <!-- BMI 提示卡片 -->
+        <div class="tip-card" id="bmiTipCard" style="display:none;margin-bottom:20px;">
+            <div class="tip-icon" style="font-size:1.8rem;">&#9878;</div>
+            <div class="tip-text" id="bmiTipText"></div>
+        </div>
+
+        <!-- 录入表单 -->
+        <div class="card animate-fade-in-up stagger-1" style="margin-bottom:22px;">
+            <div class="card-title">&#10133; 记录体重</div>
+            <div class="form-row" style="align-items:flex-end;">
+                <div class="form-group">
+                    <label class="form-label">&#128197; 日期</label>
+                    <input type="date" class="form-input" id="weightDate">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">&#9878; 体重（kg）</label>
+                    <input type="number" class="form-input" id="weightValue" step="0.1" min="20" max="300" placeholder="例如：65.5" required>
+                </div>
+                <div class="form-group" id="targetWeightGroup" style="flex:0;display:none;">
+                    <div style="font-size:0.76rem;color:var(--text-muted);">目标体重</div>
+                    <div style="font-weight:700;color:var(--primary-mid);" id="targetWeightDisplay">--</div>
+                </div>
+                <div class="form-group" style="flex:0;">
+                    <button class="btn btn-primary" onclick="submitWeight()">&#10133; 记录体重</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 统计卡片 -->
+        <div class="stats-grid-4" id="statsCards" style="display:none;margin-bottom:22px;"></div>
+
+        <!-- 趋势图 -->
+        <div class="card" id="chartCard" style="display:none;margin-bottom:22px;">
+            <div class="card-title">&#128200; 体重变化趋势</div>
+            <div class="chart-container">
+                <canvas id="weightChart"></canvas>
+            </div>
+        </div>
+
+        <!-- 历史记录表 -->
+        <div class="card" id="historyCard" style="display:none;">
+            <div class="card-title">&#128197; 历史记录</div>
+            <div class="table-container" id="historyTable"></div>
+        </div>
+
+        <div class="empty-state" id="emptyState">
+            <div class="icon">&#9878;</div>
+            <p>还没有体重记录</p>
+            <p style="font-size:0.86rem;color:var(--text-muted);">在上方录入第一条体重数据，开始科学管理体重吧！</p>
+        </div>
+    </div>
+
+    <a href="/checkin" class="fab" id="fabBtn" title="快速打卡">&#9989;</a>
+
+    <script>
+        var currentUser = null;
+        var weightRecords = [];
+        var weightGoal = null;
+        var weightChart = null;
+
+        (function() {
+            initPage();
+        })();
+
+        async function initPage() {
+            currentUser = await checkLogin();
+            if (!currentUser) { window.location.href = '/login'; return; }
+
+            if (currentUser.role === 'ADMIN') {
+                document.getElementById('adminLink').style.display = '';
+            }
+
+            var today = new Date().toISOString().split('T')[0];
+            document.getElementById('weightDate').value = today;
+
+            await loadGoals();
+            await loadRecords();
+            initCardAnimations();
+        }
+
+        async function loadGoals() {
+            var data = await apiGet('/api/goal');
+            if (data && data.data) {
+                data.data.forEach(function(g) {
+                    if (g.goalType === 'weight') {
+                        weightGoal = g;
+                        document.getElementById('targetWeightGroup').style.display = '';
+                        document.getElementById('targetWeightDisplay').textContent = parseFloat(g.targetWeight).toFixed(1) + ' kg';
+                    }
+                });
+            }
+        }
+
+        async function loadRecords() {
+            var data = await apiGet('/api/weight');
+            if (!data || !data.data || data.data.length === 0) {
+                document.getElementById('emptyState').style.display = '';
+                document.getElementById('statsCards').style.display = 'none';
+                document.getElementById('chartCard').style.display = 'none';
+                document.getElementById('historyCard').style.display = 'none';
+                return;
+            }
+
+            weightRecords = data.data;
+            document.getElementById('emptyState').style.display = 'none';
+            document.getElementById('statsCards').style.display = '';
+            document.getElementById('chartCard').style.display = '';
+            document.getElementById('historyCard').style.display = '';
+
+            renderStats();
+            renderChart();
+            renderHistory();
+            renderBmi();
+        }
+
+        function renderBmi() {
+            var latest = weightRecords[weightRecords.length - 1];
+            if (!latest.bmi) return;
+
+            var bmi = parseFloat(latest.bmi);
+            var cat, color, tip;
+            if (bmi < 18.5) { cat = '偏瘦'; color = '#ff9800'; tip = '体重偏低，建议适当增加营养摄入，配合力量训练增加肌肉量。'; }
+            else if (bmi < 24) { cat = '正常'; color = '#2e7d52'; tip = '体重在正常范围内，保持当前饮食与运动习惯，身体状态良好！'; }
+            else if (bmi < 28) { cat = '偏胖'; color = '#f57c00'; tip = '体重略高，建议控制饮食热量，增加有氧运动，每周3-5次。'; }
+            else { cat = '肥胖'; color = '#e53935'; tip = '体重偏高，建议咨询医生或营养师制定减重计划，注意饮食与运动。'; }
+
+            document.getElementById('bmiBadge').style.display = '';
+            document.getElementById('bmiBadge').style.background = color;
+            document.getElementById('bmiBadge').textContent = 'BMI ' + bmi.toFixed(1) + ' · ' + cat;
+
+            document.getElementById('bmiTipCard').style.display = '';
+            document.getElementById('bmiTipCard').style.background = color + '15';
+            document.getElementById('bmiTipCard').style.borderLeft = '4px solid ' + color;
+            document.getElementById('bmiTipText').innerHTML = '<strong>BMI ' + bmi.toFixed(1) + ' · ' + cat + '</strong> &nbsp; ' + tip;
+        }
+
+        function renderStats() {
+            var latest = weightRecords[weightRecords.length - 1];
+            var first = weightRecords[0];
+            var diff = parseFloat(latest.weight) - parseFloat(first.weight);
+            var diffColor = diff > 0 ? '#e53935' : '#2e7d52';
+            var diffSign = diff >= 0 ? '+' : '';
+
+            var weights = weightRecords.map(function(r) { return parseFloat(r.weight); });
+            var minW = Math.min.apply(null, weights);
+            var maxW = Math.max.apply(null, weights);
+
+            var html = '' +
+                '<div class="stat-card animate-fade-in-up stagger-2"><div class="stat-icon green">&#9878;</div><div class="stat-info"><div class="stat-value">' + parseFloat(latest.weight).toFixed(1) + '<span class="unit"> kg</span></div><div class="stat-label">最新体重 (' + latest.recordDate + ')</div></div></div>' +
+                '<div class="stat-card animate-fade-in-up stagger-3"><div class="stat-icon teal">&#128200;</div><div class="stat-info"><div class="stat-value" style="color:' + diffColor + '">' + diffSign + diff.toFixed(1) + '<span class="unit"> kg</span></div><div class="stat-label">累计变化（起始 ' + first.recordDate + '）</div></div></div>' +
+                '<div class="stat-card animate-fade-in-up stagger-4"><div class="stat-icon amber">&#128202;</div><div class="stat-info"><div class="stat-value">' + weightRecords.length + '</div><div class="stat-label">记录次数</div></div></div>' +
+                '<div class="stat-card animate-fade-in-up stagger-5"><div class="stat-icon blue">&#127919;</div><div class="stat-info"><div class="stat-value stat-value-sm">' + minW.toFixed(1) + ' ~ ' + maxW.toFixed(1) + '</div><div class="stat-label">体重范围 (kg)</div></div></div>';
+            document.getElementById('statsCards').innerHTML = html;
+        }
+
+        function renderChart() {
+            var ctx = document.getElementById('weightChart').getContext('2d');
+            if (weightChart) weightChart.destroy();
+
+            var dates = weightRecords.map(function(r) { return r.recordDate; });
+            var weights = weightRecords.map(function(r) { return parseFloat(r.weight); });
+            var minW = Math.min.apply(null, weights) - 1;
+            var maxW = Math.max.apply(null, weights) + 1;
+
+            var datasets = [{
+                label: '体重 (kg)',
+                data: weights,
+                borderColor: '#2e7d52',
+                backgroundColor: 'rgba(46,125,82,0.08)',
+                fill: true,
+                tension: 0.35,
+                pointBackgroundColor: '#2e7d52',
+                pointBorderColor: '#fff',
+                pointBorderWidth: 2,
+                pointRadius: 3,
+                pointHoverRadius: 6,
+                borderWidth: 2.5
+            }];
+
+            if (weightGoal && weightGoal.targetWeight) {
+                var targetW = parseFloat(weightGoal.targetWeight);
+                datasets.push({
+                    label: '目标体重 ' + targetW.toFixed(1) + 'kg',
+                    data: Array(weights.length).fill(targetW),
+                    borderColor: '#ff9800',
+                    backgroundColor: 'rgba(255,152,0,0.05)',
+                    borderDash: [6, 4],
+                    borderWidth: 2,
+                    pointRadius: 0,
+                    fill: false
+                });
+            }
+
+            weightChart = new Chart(ctx, {
+                type: 'line',
+                data: { labels: dates, datasets: datasets },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { intersect: false, mode: 'index' },
+                    plugins: {
+                        legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, padding: 14 } },
+                        tooltip: { callbacks: { label: function(c) { return c.dataset.label + ': ' + c.parsed.y.toFixed(1) + ' kg'; } } }
+                    },
+                    scales: {
+                        y: { min: Math.floor(minW), max: Math.ceil(maxW), grid: { color: 'rgba(0,0,0,0.04)' } },
+                        x: { grid: { display: false } }
+                    }
+                }
+            });
+        }
+
+        function renderHistory() {
+            var reversed = weightRecords.slice().reverse();
+            var html = '<table><thead><tr><th>日期</th><th>体重 (kg)</th><th>较前次变化</th><th>与目标差距</th></tr></thead><tbody>';
+
+            reversed.forEach(function(r, i) {
+                var diffHtml = '';
+                if (i < reversed.length - 1) {
+                    var prev = reversed[i + 1];
+                    var diff = parseFloat(r.weight) - parseFloat(prev.weight);
+                    var color = diff > 0 ? '#e53935' : '#2e7d52';
+                    var sign = diff >= 0 ? '+' : '';
+                    diffHtml = '<span style="color:' + color + '">' + sign + diff.toFixed(1) + ' kg</span>';
+                } else {
+                    diffHtml = '<span style="color:var(--text-muted);">起点</span>';
+                }
+
+                var gapHtml = '-';
+                if (weightGoal && weightGoal.targetWeight) {
+                    var gap = parseFloat(r.weight) - parseFloat(weightGoal.targetWeight);
+                    var gapColor = Math.abs(gap) < 1 ? '#2e7d52' : Math.abs(gap) < 3 ? '#ff9800' : '#e53935';
+                    var gapIcon = Math.abs(gap) < 0.5 ? '&#9989;' : gap < 0 ? '&#128071;' : '&#128070;';
+                    var gapSign = gap >= 0 ? '+' : '';
+                    gapHtml = '<span style="color:' + gapColor + '">' + gapSign + gap.toFixed(1) + ' kg ' + gapIcon + '</span>';
+                }
+
+                html += '<tr><td>' + r.recordDate + '</td><td><strong>' + parseFloat(r.weight).toFixed(1) + '</strong></td><td>' + diffHtml + '</td><td>' + gapHtml + '</td></tr>';
+            });
+
+            html += '</tbody></table>';
+            document.getElementById('historyTable').innerHTML = html;
+        }
+
+        async function submitWeight() {
+            var date = document.getElementById('weightDate').value;
+            var weight = parseFloat(document.getElementById('weightValue').value);
+
+            if (!date || !weight) {
+                showToast('请填写日期和体重', 'warning');
+                return;
+            }
+
+            var data = await apiPost('/api/weight', {
+                recordDate: date,
+                weight: weight
+            });
+
+            if (data) {
+                showToast('体重记录成功！', 'success');
+                document.getElementById('weightValue').value = '';
+                await loadRecords();
+                initCardAnimations();
+            }
+        }
+    </script>
+</body>
+</html>

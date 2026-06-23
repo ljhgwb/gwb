@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>用户管理 - 管理后台</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="/js/common.js"></script>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="logo"><span>&#9881;</span> 系统管理</div>
+        <ul class="nav-links">
+            <li><a href="/admin">数据概览</a></li>
+            <li><a href="/admin/users" class="active">用户管理</a></li>
+            <li><a href="/admin/stats">统计趋势</a></li>
+            <li><a href="/">← 返回前台</a></li>
+        </ul>
+        <div class="user-menu">
+            <span class="nickname nickname-display">管理员</span>
+            <button onclick="logout()">退出</button>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="page-header">
+            <div class="page-header-left">
+                <h1>&#128101; 用户管理</h1>
+                <p id="totalCountText">共 0 人</p>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>用户名</th>
+                            <th>昵称</th>
+                            <th>角色</th>
+                            <th>身高</th>
+                            <th>性别</th>
+                            <th>注册时间</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="userTableBody">
+                        <tr><td colspan="8" style="text-align:center;padding:40px;">加载中...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div id="pagination" style="margin-top:16px;text-align:center;"></div>
+        </div>
+    </div>
+
+    <script>
+        var currentPage = 1;
+
+        function formatDate(dateStr) {
+            if (!dateStr) return '--';
+            var d = new Date(dateStr);
+            return d.getFullYear() + '-' +
+                String(d.getMonth() + 1).padStart(2, '0') + '-' +
+                String(d.getDate()).padStart(2, '0') + ' ' +
+                String(d.getHours()).padStart(2, '0') + ':' +
+                String(d.getMinutes()).padStart(2, '0');
+        }
+
+        async function loadUsers(page) {
+            page = page || 1;
+            currentPage = page;
+            var data = await apiGet('/api/admin/users?page=' + page + '&size=10');
+            if (!data || !data.data) return;
+
+            var d = data.data;
+            document.getElementById('totalCountText').textContent = '共 ' + d.total + ' 人';
+
+            var tbody = document.getElementById('userTableBody');
+            if (!d.records || d.records.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:40px;color:var(--text-muted);">暂无用户</td></tr>';
+            } else {
+                tbody.innerHTML = d.records.map(function(u) {
+                    var roleClass = u.role === 'ADMIN' ? 'badge badge-danger' : 'badge badge-teal';
+                    var roleText = u.role === 'ADMIN' ? '&#9881; 管理员' : '&#128100; 用户';
+                    var genderText = u.gender === 1 ? '男' : (u.gender === 2 ? '女' : '--');
+                    var heightText = u.height && u.height > 0 ? Math.round(u.height) + 'cm' : '--';
+                    return '<tr>' +
+                        '<td>' + u.id + '</td>' +
+                        '<td><strong>' + u.username + '</strong></td>' +
+                        '<td>' + (u.nickname || '--') + '</td>' +
+                        '<td><span class="' + roleClass + '">' + roleText + '</span></td>' +
+                        '<td>' + heightText + '</td>' +
+                        '<td>' + genderText + '</td>' +
+                        '<td>' + formatDate(u.createdAt) + '</td>' +
+                        '<td>' + (u.role !== 'ADMIN' ? '<button class="btn btn-danger" style="padding:5px 12px;font-size:12px;" onclick="deleteUser(' + u.id + ')">删除</button>' : '--') + '</td>' +
+                        '</tr>';
+                }).join('');
+            }
+
+            var pagDiv = document.getElementById('pagination');
+            var pagHtml = '';
+            if (d.pages > 1) {
+                for (var i = 1; i <= d.pages; i++) {
+                    pagHtml += '<button class="btn ' + (i === currentPage ? 'btn-primary' : 'btn-outline') +
+                        '" style="padding:6px 14px;font-size:12px;margin:0 2px;" onclick="loadUsers(' + i + ')">' + i + '</button>';
+                }
+            }
+            pagDiv.innerHTML = pagHtml;
+        }
+
+        async function deleteUser(id) {
+            if (!confirm('确定要删除该用户及其所有数据吗？')) return;
+            var data = await apiDel('/api/admin/users/' + id);
+            if (data) {
+                showToast('删除成功', 'success');
+                loadUsers(currentPage);
+            }
+        }
+
+        loadUsers();
+    </script>
+</body>
+</html>

@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>管理后台 - 健康管理平台</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="/js/common.js"></script>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="logo"><span>&#9881;</span> 系统管理</div>
+        <ul class="nav-links">
+            <li><a href="/admin" class="active">数据概览</a></li>
+            <li><a href="/admin/users">用户管理</a></li>
+            <li><a href="/admin/stats">统计趋势</a></li>
+            <li><a href="/">&#8592; 返回前台</a></li>
+        </ul>
+        <div class="user-menu">
+            <span class="nickname nickname-display">管理员</span>
+            <button onclick="logout()">退出</button>
+        </div>
+    </nav>
+
+    <div class="container">
+        <div class="page-header">
+            <div class="page-header-left">
+                <h1>&#9881; 系统管理</h1>
+                <p>管理系统用户与查看全局数据统计</p>
+            </div>
+            <div>
+                <span class="badge badge-teal" style="font-size:0.9rem;padding:8px 18px;" id="dateBadge">
+                    &#128197; 加载中...
+                </span>
+            </div>
+        </div>
+
+        <div class="stats-grid-4" style="margin-bottom:24px;">
+            <div class="stat-card animate-fade-in-up stagger-1">
+                <div class="stat-icon green">&#128101;</div>
+                <div class="stat-info">
+                    <div class="stat-value" id="totalUsers">-<span class="unit">人</span></div>
+                    <div class="stat-label">注册用户</div>
+                </div>
+            </div>
+            <div class="stat-card animate-fade-in-up stagger-2">
+                <div class="stat-icon coral">&#9989;</div>
+                <div class="stat-info">
+                    <div class="stat-value" id="todayCheckins">-<span class="unit">次</span></div>
+                    <div class="stat-label">今日打卡</div>
+                </div>
+            </div>
+            <div class="stat-card animate-fade-in-up stagger-3">
+                <div class="stat-icon teal">&#128200;</div>
+                <div class="stat-info">
+                    <div class="stat-value" id="weeklyActive">-<span class="unit">人</span></div>
+                    <div class="stat-label">本周活跃</div>
+                </div>
+            </div>
+            <div class="stat-card animate-fade-in-up stagger-4">
+                <div class="stat-icon blue">&#128293;</div>
+                <div class="stat-info">
+                    <div class="stat-value" id="avgScore">-<span class="unit">分</span></div>
+                    <div class="stat-label">平均健康评分</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="stats-grid-4" style="margin-bottom:24px;">
+            <div class="stat-card animate-fade-in-up stagger-1">
+                <div class="stat-icon green">&#128694;</div>
+                <div class="stat-info">
+                    <div class="stat-value" id="avgSteps">-<span class="unit">步</span></div>
+                    <div class="stat-label">近30天日均步数</div>
+                </div>
+            </div>
+            <div class="stat-card animate-fade-in-up stagger-2">
+                <div class="stat-icon blue">&#128167;</div>
+                <div class="stat-info">
+                    <div class="stat-value" id="avgWater">-<span class="unit">杯</span></div>
+                    <div class="stat-label">近30天日均饮水</div>
+                </div>
+            </div>
+            <div class="stat-card animate-fade-in-up stagger-3">
+                <div class="stat-icon coral">&#127947;</div>
+                <div class="stat-info">
+                    <div class="stat-value" id="avgExercise">-<span class="unit">min</span></div>
+                    <div class="stat-label">近30天日均运动</div>
+                </div>
+            </div>
+            <div class="stat-card animate-fade-in-up stagger-4">
+                <div class="stat-icon teal">&#128167;</div>
+                <div class="stat-info">
+                    <div class="stat-value" id="waterRate">-<span class="unit">%</span></div>
+                    <div class="stat-label">饮水达标率</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="chart-container" style="margin-bottom:24px;" id="trendChartContainer">
+            <div class="card-title" style="margin-bottom:14px;">&#128200; 近30天全站每日打卡趋势</div>
+            <canvas id="dailyTrendChart" height="280"></canvas>
+        </div>
+
+        <div class="grid-2">
+            <div class="chart-container">
+                <div class="card-title" style="margin-bottom:14px;">&#128694; 步数分布统计（近30天）</div>
+                <canvas id="stepsDistChart" height="260"></canvas>
+            </div>
+            <div class="chart-container">
+                <div class="card-title" style="margin-bottom:14px;">&#128512; 全站心情分布（近30天）</div>
+                <canvas id="moodDistChart" height="260"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function loadStats() {
+            var data = await apiGet('/api/admin/stats');
+            if (!data || !data.data) return;
+            var s = data.data;
+
+            var now = new Date();
+            document.getElementById('dateBadge').innerHTML = '&#128197; ' + now.getFullYear() + '-' +
+                String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+
+            document.getElementById('totalUsers').innerHTML = numberWithCommas(s.totalUsers) + '<span class="unit">人</span>';
+            document.getElementById('todayCheckins').innerHTML = numberWithCommas(s.todayCheckins) + '<span class="unit">次</span>';
+            document.getElementById('weeklyActive').innerHTML = numberWithCommas(s.weeklyActiveUsers) + '<span class="unit">人</span>';
+            document.getElementById('avgScore').innerHTML = (s.avgHealthScore ? s.avgHealthScore : '--') + '<span class="unit">分</span>';
+            document.getElementById('avgSteps').innerHTML = numberWithCommas(s.avgSteps || 0) + '<span class="unit">步</span>';
+            document.getElementById('avgWater').innerHTML = (s.avgWater || 0) + '<span class="unit">杯</span>';
+            document.getElementById('avgExercise').innerHTML = (s.avgExercise || 0) + '<span class="unit">min</span>';
+            document.getElementById('waterRate').innerHTML = (s.waterComplianceRate || 0) + '<span class="unit">%</span>';
+
+            // 30天打卡趋势
+            if (s.checkinTrend30) {
+                var labels = Object.keys(s.checkinTrend30).map(function(d) { return d.slice(5); });
+                var values = Object.values(s.checkinTrend30);
+                var ctx = document.getElementById('dailyTrendChart');
+                if (ctx) {
+                    new Chart(ctx, {
+                        type: 'bar',
+                        data: {
+                            labels: labels,
+                            datasets: [{
+                                label: '每日打卡人数',
+                                data: values,
+                                backgroundColor: 'rgba(46,125,82,0.45)',
+                                borderColor: '#2e7d52',
+                                borderWidth: 1,
+                                borderRadius: 4
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            plugins: {
+                                legend: { display: false },
+                                tooltip: {
+                                    callbacks: {
+                                        label: function(ctx) { return '打卡人数: ' + ctx.raw + ' 人'; }
+                                    }
+                                }
+                            },
+                            scales: {
+                                y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: 'rgba(0,0,0,0.04)' } },
+                                x: { grid: { display: false }, ticks: { maxTicksLimit: 15, maxRotation: 0 } }
+                            }
+                        }
+                    });
+                }
+            }
+
+            // 步数分布
+            if (s.stepsDistribution) {
+                var ctx2 = document.getElementById('stepsDistChart');
+                if (ctx2) {
+                    var distKeys = Object.keys(s.stepsDistribution);
+                    var distLabels = {
+                        '<5000': '不足5000',
+                        '5000-8000': '5000-8000',
+                        '8000-10000': '8000-10000',
+                        '10000+': '万步以上'
+                    };
+                    var distColors = ['rgba(239,83,80,0.65)', 'rgba(255,167,38,0.65)', 'rgba(102,187,106,0.65)', 'rgba(46,125,82,0.7)'];
+                    new Chart(ctx2, {
+                        type: 'bar',
+                        data: {
+                            labels: distKeys.map(function(k) { return distLabels[k] || k; }),
+                            datasets: [{
+                                data: Object.values(s.stepsDistribution),
+                                backgroundColor: distKeys.map(function(_, i) { return distColors[i % 4]; }),
+                                borderRadius: 8,
+                                borderSkipped: false
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            plugins: {
+                                legend: { display: false },
+                                tooltip: {
+                                    callbacks: {
+                                        label: function(ctx) { return ctx.raw + ' 人次'; }
+                                    }
+                                }
+                            },
+                            scales: {
+                                y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: 'rgba(0,0,0,0.04)' } },
+                                x: { grid: { display: false } }
+                            }
+                        }
+                    });
+                }
+            }
+
+            // 心情分布
+            if (s.weeklyMoodDistribution) {
+                var moodLabels = { happy: '&#128522; 开心', normal: '&#128528; 一般', sad: '&#128546; 难过', tired: '&#128564; 疲惫', excited: '&#129321; 兴奋', angry: '&#128545; 生气' };
+                var moodColors = ['#fdcb6e', '#b2bec3', '#74b9ff', '#a29bfe', '#e17055', '#f0932b'];
+                var moodData = s.weeklyMoodDistribution;
+                var ctx3 = document.getElementById('moodDistChart');
+                if (ctx3) {
+                    new Chart(ctx3, {
+                        type: 'doughnut',
+                        data: {
+                            labels: Object.keys(moodData).map(function(k) { return moodLabels[k] || k; }),
+                            datasets: [{
+                                data: Object.values(moodData),
+                                backgroundColor: Object.keys(moodData).map(function(_, i) { return moodColors[i % moodColors.length]; }),
+                                borderWidth: 2,
+                                borderColor: '#fff',
+                                hoverBorderColor: '#fff',
+                                hoverBorderWidth: 3
+                            }]
+                        },
+                        options: {
+                            responsive: true,
+                            plugins: {
+                                legend: {
+                                    position: 'bottom',
+                                    labels: {
+                                        usePointStyle: true,
+                                        boxWidth: 8,
+                                        padding: 16,
+                                        font: { size: 11 }
+                                    }
+                                }
+                            },
+                            cutout: '55%'
+                        }
+                    });
+                }
+            }
+        }
+
+        function numberWithCommas(x) {
+            if (x === null || x === undefined) return '--';
+            return x.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+        }
+
+        loadStats();
+    </script>
+</body>
+</html>
